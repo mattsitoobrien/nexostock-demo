@@ -1,61 +1,251 @@
-const initialItems=[
- {id:'MAT-001',name:'Guantes de nitrilo talla M',category:'Seguridad industrial',unit:'Caja',stock:42,min:20,max:80,price:38.5,lot:'GN-2408',expiry:'2027-08-18'},
- {id:'MAT-002',name:'Casco de seguridad blanco',category:'Seguridad industrial',unit:'Unidad',stock:18,min:25,max:60,price:52,lot:'CS-2511',expiry:'2029-11-30'},
- {id:'MAT-003',name:'Filtro respirador P100',category:'Protección respiratoria',unit:'Par',stock:64,min:30,max:100,price:26.9,lot:'FR-2502',expiry:'2027-02-14'},
- {id:'MAT-004',name:'Cinta de embalaje industrial',category:'Embalaje',unit:'Rollo',stock:9,min:15,max:50,price:8.4,lot:'CE-2512',expiry:'2028-12-01'},
- {id:'MAT-005',name:'Lentes de protección claros',category:'Seguridad industrial',unit:'Unidad',stock:31,min:20,max:70,price:14.75,lot:'LP-2506',expiry:'2028-06-10'},
- {id:'MAT-006',name:'Mascarilla media cara',category:'Protección respiratoria',unit:'Unidad',stock:24,min:18,max:50,price:89,lot:'MC-2410',expiry:'2026-10-21'},
- {id:'MAT-007',name:'Chaleco reflectivo clase 2',category:'Seguridad industrial',unit:'Unidad',stock:57,min:20,max:80,price:32,lot:'CH-2509',expiry:'2028-09-04'},
- {id:'MAT-008',name:'Cartucho para vapores orgánicos',category:'Protección respiratoria',unit:'Par',stock:12,min:16,max:48,price:43.2,lot:'CV-2501',expiry:'2027-01-29'}
-];
-const initialRequests=[
- {id:'OC-2026-001',itemId:'MAT-002',qty:30,priority:'Alta',justification:'Reposición de cascos para la cuadrilla de mantenimiento.',requester:'Luis Herrera',date:'03 dic 2026',status:'Pendiente'},
- {id:'OC-2026-002',itemId:'MAT-004',qty:48,priority:'Media',justification:'Consumo extraordinario por campaña de despacho.',requester:'Ana Rojas',date:'02 dic 2026',status:'Pendiente'},
- {id:'OC-2026-003',itemId:'MAT-008',qty:24,priority:'Media',justification:'Reposición programada de cartuchos.',requester:'María Cárdenas',date:'30 nov 2026',status:'Aprobada'}
-];
-let items=structuredClone(initialItems),requests=structuredClone(initialRequests),activities=[
- {icon:'bi-box-arrow-in-down',text:'Recepción registrada · Guantes de nitrilo',meta:'Ayer · 14:32 · GR-2026-118',qty:'+20 cajas'},
- {icon:'bi-box-arrow-up-right',text:'Salida registrada · Filtro respirador P100',meta:'Ayer · 10:18 · SM-2026-084',qty:'−8 pares'},
- {icon:'bi-clipboard-check',text:'Solicitud aprobada · Cartucho vapores',meta:'30 nov · 16:05 · OC-2026-003',qty:''}
-];
-const app=document.querySelector('#app'), toastEl=document.querySelector('#appToast'), toast=new bootstrap.Toast(toastEl,{delay:3200});
-const titles={'CU-01':'Consulta de inventario','CU-02':'Recepción de material','CU-03':'Salida de material','CU-04':'Solicitud de compra','CU-05':'Aprobación de solicitudes'};
-const money=n=>'S/ '+Number(n).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
-function notify(msg,type='success'){document.querySelector('#toastMessage').textContent=msg;toastEl.className=`toast align-items-center border-0 is-${type}`;toast.show()}
-function item(id){return items.find(x=>x.id===id)}
-function stockState(x){return x.stock<=x.min?'low':x.stock<=x.min*1.3?'warn':'ok'}
-function stockBadge(x){const s=stockState(x);return s==='low'?'<span class="badge-soft badge-low">Bajo mínimo</span>':s==='warn'?'<span class="badge-soft badge-warn">Por reponer</span>':'<span class="badge-soft badge-ok">Disponible</span>'}
-function stockBar(x){let pct=Math.min(100,Math.round(x.stock/x.max*100)),s=stockState(x);return `<div class="d-flex align-items-center gap-2"><div class="progress-thin flex-grow-1"><span class="${s==='low'?'low':s==='warn'?'warn':''}" style="width:${pct}%"></span></div><small>${pct}%</small></div>`}
-function pageHead(eyebrow,title,desc,action=''){return `<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${desc}</p></div>${action}</div>`}
-function panel(title,body,sub='',extra=''){return `<section class="panel"><div class="panel-header"><div><h2>${title}</h2>${sub?`<p>${sub}</p>`:''}</div>${extra}</div>${body}</section>`}
-function inventoryRows(list=items){return list.map(x=>`<tr data-search="${(x.name+' '+x.id+' '+x.category).toLowerCase()}" data-category="${x.category}"><td><span class="code">${x.id}</span></td><td><div class="material-name">${x.name}</div><div class="subline">${x.category}</div></td><td>${x.stock} <span class="subline">${x.unit}</span></td><td>${x.min} ${x.unit}</td><td>${stockBar(x)}</td><td>${stockBadge(x)}</td><td><span class="code">${x.lot}</span><div class="subline">${x.expiry}</div></td></tr>`).join('')}
-function renderInventory(){let low=items.filter(x=>x.stock<=x.min).length,under=items.filter(x=>x.stock<=x.min*1.3).length,total=items.reduce((s,x)=>s+x.stock,0),value=items.reduce((s,x)=>s+x.stock*x.price,0);
-app.innerHTML=pageHead('CU-01 · INVENTARIO','Consulta de inventario','Visibilidad del stock, lotes, vencimientos y materiales por reponer.',`<button class="outline-btn" id="exportBtn"><i class="bi bi-download"></i> Exportar</button>`)+
-`<div class="stat-grid"><div class="stat-card"><div class="stat-top">Materiales activos<span class="stat-icon"><i class="bi bi-boxes"></i></span></div><div class="stat-value">${items.length}</div><div class="stat-foot">Referencias en almacén</div></div><div class="stat-card"><div class="stat-top">Unidades en stock<span class="stat-icon"><i class="bi bi-stack"></i></span></div><div class="stat-value">${total}</div><div class="stat-foot">Suma de unidades registradas</div></div><div class="stat-card"><div class="stat-top">Bajo stock mínimo<span class="stat-icon" style="background:#fff2ec;color:#bd5a43"><i class="bi bi-exclamation-triangle"></i></span></div><div class="stat-value">${low}</div><div class="stat-foot">${under} materiales requieren atención</div></div><div class="stat-card"><div class="stat-top">Valor referencial<span class="stat-icon" style="background:#eff8f2;color:#35805a"><i class="bi bi-currency-dollar"></i></span></div><div class="stat-value" style="font-size:20px">${money(value)}</div><div class="stat-foot">Estimación con precios de ejemplo</div></div></div>
-<div class="dashboard-grid"><div>${panel('Existencias por material',`<div class="panel-body"><div class="table-tools"><div class="search-box"><i class="bi bi-search"></i><input class="form-control" id="inventorySearch" placeholder="Buscar material o código…"></div><select class="form-select filter-select" id="categoryFilter"><option value="">Todas las categorías</option><option>Seguridad industrial</option><option>Protección respiratoria</option><option>Embalaje</option></select></div><div class="table-responsive"><table class="table"><thead><tr><th>Código</th><th>Material</th><th>Stock</th><th>Mínimo</th><th>Nivel</th><th>Estado</th><th>Lote · vence</th></tr></thead><tbody id="inventoryBody">${inventoryRows()}</tbody></table></div><div class="empty-state" id="inventoryEmpty" style="display:none"><i class="bi bi-search"></i>No se encontraron materiales.</div></div>`,'Existencias y nivel frente al mínimo configurado')}</div><div>${panel('Atención de almacén',`<div class="panel-body">${low?`<div class="alert-row"><i class="bi bi-exclamation-triangle-fill"></i><span><strong>${low} materiales</strong> están en su mínimo o por debajo. Revisa reposición o genera una solicitud de compra.</span></div>`:`<div class="callout success">Todos los materiales están por encima del stock mínimo.</div>`}<div class="activity-list">${items.filter(x=>x.stock<=x.min*1.3).map(x=>`<div class="activity-item"><div class="activity-icon" style="background:#fff5e8;color:#b57924"><i class="bi bi-box"></i></div><div class="activity-text"><strong>${x.name}</strong><span>Stock ${x.stock} ${x.unit} · Mínimo ${x.min}</span></div><span class="badge-soft ${x.stock<=x.min?'badge-low':'badge-warn'}">${x.stock<=x.min?'Crítico':'Vigilar'}</span></div>`).join('')||'<div class="empty-state">Sin alertas de stock.</div>'}</div><div class="callout warning mt-3"><strong>FEFO</strong> · Para materiales con vencimiento, prioriza la salida del lote con fecha de caducidad más próxima.</div></div>`,'Alertas y orientación de rotación')}</div></div>
-<div class="dashboard-grid"><div>${panel('Movimientos recientes',`<div class="panel-body"><div class="activity-list">${activities.slice(0,4).map(a=>`<div class="activity-item"><div class="activity-icon"><i class="bi ${a.icon}"></i></div><div class="activity-text"><strong>${a.text}</strong><span>${a.meta}</span></div><div class="activity-qty">${a.qty}</div></div>`).join('')}</div></div>`,'Actividad registrada en esta sesión')}</div><div>${panel('Cómo leer este panel',`<div class="panel-body"><div class="d-flex gap-2 mb-2"><span class="badge-soft badge-ok">Disponible</span><span class="subline">Por encima del umbral</span></div><div class="d-flex gap-2 mb-2"><span class="badge-soft badge-warn">Por reponer</span><span class="subline">Cerca del mínimo</span></div><div class="d-flex gap-2"><span class="badge-soft badge-low">Bajo mínimo</span><span class="subline">Stock ≤ mínimo</span></div></div>`,'Indicadores del inventario')}</div></div>`;
-document.querySelector('#inventorySearch').oninput=filterInventory;document.querySelector('#categoryFilter').onchange=filterInventory;document.querySelector('#exportBtn').onclick=exportInventory}
-function filterInventory(){let q=document.querySelector('#inventorySearch').value.toLowerCase(),c=document.querySelector('#categoryFilter').value,n=0;document.querySelectorAll('#inventoryBody tr').forEach(tr=>{let show=tr.dataset.search.includes(q)&&(!c||tr.dataset.category===c);tr.style.display=show?'':'none';if(show)n++});document.querySelector('#inventoryEmpty').style.display=n?'none':'block'}
-function exportInventory(){let csv=['Código,Material,Categoría,Stock,Mínimo,Unidad,Lote,Vencimiento',...items.map(x=>[x.id,x.name,x.category,x.stock,x.min,x.unit,x.lot,x.expiry].map(v=>'"'+String(v).replaceAll('"','""')+'"').join(','))].join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='nexostock-inventario-demo.csv';a.click();URL.revokeObjectURL(a.href);notify('Se descargó el inventario de ejemplo en CSV.')}
-function itemOptions(){return items.map(x=>`<option value="${x.id}">${x.id} · ${x.name} (stock: ${x.stock} ${x.unit})</option>`).join('')}
-function renderMovement(type){let receiving=type==='CU-02',title=receiving?'Recepción de material':'Salida de material',desc=receiving?'Registra la entrada de materiales y actualiza las existencias del almacén.':'Registra la entrega de materiales y valida la disponibilidad antes de confirmar.',btn=receiving?'Confirmar recepción':'Confirmar salida',icon=receiving?'bi-box-arrow-in-down':'bi-box-arrow-up-right';
-app.innerHTML=pageHead(`${type} · MOVIMIENTOS`,title,desc)+`<div class="form-layout"><div>${panel('Datos del movimiento',`<div class="panel-body"><form id="movementForm" novalidate><div class="form-grid"><div class="full"><label class="form-label" for="moveItem">Material <span class="text-danger">*</span></label><select class="form-select" id="moveItem" required><option value="">Selecciona un material</option>${itemOptions()}</select><div class="inline-error">Selecciona un material para continuar.</div></div><div><label class="form-label" for="moveQty">Cantidad <span class="text-danger">*</span></label><input class="form-control" id="moveQty" type="number" min="1" step="1" placeholder="Ej. 12" required><div class="inline-error">Ingresa una cantidad entera mayor que cero.</div></div><div><label class="form-label" for="moveRef">Documento de referencia</label><input class="form-control" id="moveRef" placeholder="Ej. OC-2026-014"></div><div><label class="form-label" for="movePerson">${receiving?'Recibido de':'Entregado a'}</label><input class="form-control" id="movePerson" placeholder="Nombre o área"></div><div><label class="form-label" for="moveDate">Fecha del movimiento</label><input class="form-control" id="moveDate" type="date" value="2026-12-03"></div><div class="full"><label class="form-label" for="moveNote">Observación</label><textarea class="form-control" id="moveNote" rows="2" placeholder="Comentario opcional"></textarea></div>${receiving?`<div><label class="form-label" for="moveLot">Lote recibido</label><input class="form-control" id="moveLot" placeholder="Ej. LT-2612"></div><div><label class="form-label" for="moveExpiry">Fecha de vencimiento</label><input class="form-control" id="moveExpiry" type="date"></div>`:''}</div><div id="movementError" class="callout warning mt-3" style="display:none"></div><div class="d-flex justify-content-end gap-2 mt-4"><button type="button" class="outline-btn" id="cancelBtn">Cancelar</button><button type="submit" class="primary-btn"><i class="bi ${icon}"></i>${btn}</button></div></form></div>`,'Los datos se aplican solo a la sesión de demostración')}</div><div>${panel('Vista previa del material',`<div class="panel-body" id="movementPreview"><div class="empty-state"><i class="bi bi-box-seam"></i>Selecciona un material para ver su stock actual.</div></div>`,'Validación de existencias')}${panel(receiving?'Control de recepción':'Control de salida',`<div class="panel-body">${receiving?'<div class="callout">Al confirmar, aumenta el stock disponible. El lote y vencimiento son datos referenciales para la demostración.</div>':'<div class="callout warning">La salida se asigna al lote con vencimiento más próximo (FEFO), como referencia de rotación.</div>'}<div class="item-summary"><div><span>Tipo de movimiento</span><strong>${receiving?'Entrada':'Salida'}</strong></div><div><span>Integración</span><strong>Simulada</strong></div></div></div>`,'')}</div></div>`;
-document.querySelector('#moveItem').onchange=updateMovePreview;document.querySelector('#cancelBtn').onclick=()=>navigate('CU-01');document.querySelector('#movementForm').onsubmit=e=>{e.preventDefault();submitMovement(receiving)};}
-function updateMovePreview(){let x=item(document.querySelector('#moveItem').value),box=document.querySelector('#movementPreview');if(!x){box.innerHTML='<div class="empty-state"><i class="bi bi-box-seam"></i>Selecciona un material para ver su stock actual.</div>';return}box.innerHTML=`<div class="material-name">${x.name}</div><div class="subline">${x.id} · ${x.category}</div><div class="item-summary"><div><span>Stock actual</span><strong>${x.stock} ${x.unit}</strong></div><div><span>Stock mínimo</span><strong>${x.min} ${x.unit}</strong></div><div><span>Estado</span><strong>${stockBadge(x)}</strong></div><div><span>Lote FEFO</span><strong>${x.lot}</strong></div></div><div class="mt-3">${stockBar(x)}</div>`}
-function fieldValid(el,ok){let wrap=el.closest('.full')||el.parentElement;wrap.classList.toggle('has-error',!ok);return ok}
-function submitMovement(receiving){let sel=document.querySelector('#moveItem'),qtyEl=document.querySelector('#moveQty'),x=item(sel.value),qty=Number(qtyEl.value),ok=fieldValid(sel,!!x)&fieldValid(qtyEl,Number.isInteger(qty)&&qty>0),err=document.querySelector('#movementError');if(!ok)return;err.style.display='none';if(!receiving&&qty>x.stock){err.style.display='block';err.innerHTML=`<strong>Stock insuficiente.</strong> Hay ${x.stock} ${x.unit} disponibles; la salida solicitada es de ${qty}.`;fieldValid(qtyEl,false);return}if(!receiving&&qty>x.stock-x.min){if(!confirm(`Esta salida dejará el material por debajo del mínimo (${x.min} ${x.unit}). ¿Deseas continuar con la simulación?`))return}
-if(receiving){x.stock+=qty;let lot=document.querySelector('#moveLot').value.trim(),expiry=document.querySelector('#moveExpiry').value;if(lot)x.lot=lot;if(expiry)x.expiry=expiry}else{x.stock-=qty}
-let verb=receiving?'Recepción':'Salida',ref=document.querySelector('#moveRef').value.trim()||`${receiving?'GR':'SM'}-DEMO-${String(activities.length+1).padStart(3,'0')}`,person=document.querySelector('#movePerson').value.trim()||'Usuario de demostración';activities.unshift({icon:receiving?'bi-box-arrow-in-down':'bi-box-arrow-up-right',text:`${verb} registrada · ${x.name}`,meta:`Hoy · ${ref} · ${person}`,qty:`${receiving?'+':'−'}${qty} ${x.unit}`});notify(`${verb} registrada correctamente. Stock actualizado a ${x.stock} ${x.unit}.`);renderMovement(receiving?'CU-02':'CU-03');}
-function renderRequest(){app.innerHTML=pageHead('CU-04 · ABASTECIMIENTO','Solicitud de compra','Solicita reposición de materiales y da seguimiento al flujo de aprobación.')+`<div class="form-layout"><div>${panel('Nueva solicitud',`<div class="panel-body"><form id="requestForm" novalidate><div class="form-grid"><div class="full"><label class="form-label" for="reqItem">Material solicitado <span class="text-danger">*</span></label><select class="form-select" id="reqItem" required><option value="">Selecciona un material</option>${itemOptions()}</select><div class="inline-error">Selecciona el material que deseas solicitar.</div></div><div><label class="form-label" for="reqQty">Cantidad requerida <span class="text-danger">*</span></label><input class="form-control" id="reqQty" type="number" min="1" step="1" placeholder="Ej. 24" required><div class="inline-error">Ingresa una cantidad entera mayor que cero.</div></div><div><label class="form-label" for="reqPriority">Prioridad</label><select class="form-select" id="reqPriority"><option>Media</option><option>Alta</option><option>Baja</option></select></div><div class="full"><label class="form-label" for="reqJust">Justificación <span class="text-danger">*</span></label><textarea class="form-control" id="reqJust" rows="3" placeholder="Describe la necesidad o motivo de compra" required></textarea><div class="inline-error">Escribe una breve justificación (mínimo 8 caracteres).</div></div><div><label class="form-label" for="reqDate">Fecha requerida</label><input class="form-control" id="reqDate" type="date" value="2026-12-15"></div><div><label class="form-label" for="reqCost">Costo referencial</label><div class="form-control" id="reqCost" style="background:#f8fafc">Selecciona material y cantidad</div></div></div><div class="callout mt-3">Al enviar, la solicitud pasa a <strong>Pendiente</strong> para evaluación del responsable. Los importes son referenciales, no constituyen una orden de compra.</div><div class="d-flex justify-content-end gap-2 mt-4"><button type="button" class="outline-btn" id="reqCancel">Cancelar</button><button type="submit" class="primary-btn"><i class="bi bi-send"></i>Enviar solicitud</button></div></form></div>`,'Campos marcados con * son obligatorios')}</div><div>${panel('Resumen de solicitud',`<div class="panel-body" id="reqPreview"><div class="empty-state"><i class="bi bi-file-earmark-text"></i>Elige un material para ver el resumen.</div></div>`,'Validación antes del envío')}${panel('Flujo de compra',`<div class="panel-body"><div class="activity-list"><div class="activity-item"><div class="activity-icon">1</div><div class="activity-text"><strong>Solicitud enviada</strong><span>Queda registrada como pendiente</span></div></div><div class="activity-item"><div class="activity-icon">2</div><div class="activity-text"><strong>Revisión del responsable</strong><span>Aprobación o rechazo</span></div></div><div class="activity-item"><div class="activity-icon">3</div><div class="activity-text"><strong>Gestión de compra</strong><span>Fuera de esta demo</span></div></div></div></div>`,'Proceso simulado')}</div></div><div class="section-gap">${requestHistoryPanel()}</div>`;
-document.querySelector('#reqItem').onchange=updateRequestPreview;document.querySelector('#reqQty').oninput=updateRequestPreview;document.querySelector('#reqCancel').onclick=()=>navigate('CU-01');document.querySelector('#requestForm').onsubmit=submitRequest;}
-function requestHistoryPanel(){let rows=requests.map(r=>{let x=item(r.itemId),cls=r.status==='Pendiente'?'badge-warn':r.status==='Aprobada'?'badge-ok':'badge-low';return `<tr><td><span class="code">${r.id}</span></td><td><div class="material-name">${x?.name||r.itemId}</div><div class="subline">${r.qty} ${x?.unit||'unidades'}</div></td><td>${r.requester}</td><td>${r.date}</td><td><span class="badge-soft ${cls}">${r.status}</span></td></tr>`}).join('');return panel('Solicitudes registradas',`<div class="table-responsive"><table class="table"><thead><tr><th>N.º solicitud</th><th>Material · cantidad</th><th>Solicitante</th><th>Fecha</th><th>Estado</th></tr></thead><tbody>${rows||'<tr><td colspan="5"><div class="empty-state">Todavía no hay solicitudes.</div></td></tr>'}</tbody></table></div>`,'Historial de esta demostración')}
-function updateRequestPreview(){let x=item(document.querySelector('#reqItem').value),q=Number(document.querySelector('#reqQty').value),box=document.querySelector('#reqPreview');if(!x){box.innerHTML='<div class="empty-state"><i class="bi bi-file-earmark-text"></i>Elige un material para ver el resumen.</div>';document.querySelector('#reqCost').textContent='Selecciona material y cantidad';return}document.querySelector('#reqCost').textContent=q>0?money(q*x.price):money(x.price)+' por unidad';box.innerHTML=`<div class="material-name">${x.name}</div><div class="subline">${x.id} · ${x.category}</div><div class="item-summary"><div><span>Stock actual</span><strong>${x.stock} ${x.unit}</strong></div><div><span>Stock mínimo</span><strong>${x.min} ${x.unit}</strong></div><div><span>Cantidad solicitada</span><strong>${q>0?q+' '+x.unit:'—'}</strong></div><div><span>Costo referencial</span><strong>${q>0?money(q*x.price):'—'}</strong></div></div>${x.stock<=x.min?'<div class="callout warning mt-3">El material está en el mínimo o por debajo. La solicitud podría ayudar a reponer existencias.</div>':''}`}
-function submitRequest(e){e.preventDefault();let sel=document.querySelector('#reqItem'),q=document.querySelector('#reqQty'),j=document.querySelector('#reqJust'),x=item(sel.value),qty=Number(q.value),just=j.value.trim(),ok=true;ok=fieldValid(sel,!!x)&&ok;ok=fieldValid(q,Number.isInteger(qty)&&qty>0)&&ok;ok=fieldValid(j,just.length>=8)&&ok;if(!ok)return;let n=requests.filter(r=>r.id.startsWith('OC-2026-')).length+1;requests.unshift({id:`OC-2026-${String(n).padStart(3,'0')}`,itemId:x.id,qty,priority:document.querySelector('#reqPriority').value,justification:just,requester:'María Cárdenas',date:'03 dic 2026',status:'Pendiente'});notify('Solicitud enviada. Quedó pendiente de aprobación.');renderRequest()}
-function renderApprovals(){let pending=requests.filter(r=>r.status==='Pendiente'),done=requests.filter(r=>r.status!=='Pendiente');app.innerHTML=pageHead('CU-05 · CONTROL DE COMPRAS','Aprobación de solicitudes','Revisa las solicitudes pendientes y registra una decisión.')+`<div class="stat-grid"><div class="stat-card"><div class="stat-top">Pendientes<span class="stat-icon" style="background:#fff5e2;color:#b7791f"><i class="bi bi-hourglass-split"></i></span></div><div class="stat-value">${pending.length}</div><div class="stat-foot">Requieren revisión</div></div><div class="stat-card"><div class="stat-top">Aprobadas<span class="stat-icon" style="background:#e8f5ee;color:#198754"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${requests.filter(r=>r.status==='Aprobada').length}</div><div class="stat-foot">En este conjunto de ejemplo</div></div><div class="stat-card"><div class="stat-top">Rechazadas<span class="stat-icon" style="background:#fdeceb;color:#c2413a"><i class="bi bi-x-circle"></i></span></div><div class="stat-value">${requests.filter(r=>r.status==='Rechazada').length}</div><div class="stat-foot">En este conjunto de ejemplo</div></div><div class="stat-card"><div class="stat-top">Importe pendiente<span class="stat-icon"><i class="bi bi-cash-stack"></i></span></div><div class="stat-value" style="font-size:20px">${money(pending.reduce((s,r)=>s+(item(r.itemId)?.price||0)*r.qty,0))}</div><div class="stat-foot">Estimación referencial</div></div></div>
-<div class="dashboard-grid"><div>${panel('Solicitudes pendientes',`<div id="pendingList">${pending.length?pending.map(r=>approvalCard(r)).join(''):'<div class="empty-state"><i class="bi bi-check2-circle"></i>No hay solicitudes pendientes de aprobación.</div>'}</div>`,'Decide aprobar o rechazar cada solicitud')}</div><div>${panel('Criterios de revisión',`<div class="panel-body"><div class="activity-list"><div class="activity-item"><div class="activity-icon"><i class="bi bi-box"></i></div><div class="activity-text"><strong>Revisar stock actual</strong><span>Compara con el mínimo de seguridad.</span></div></div><div class="activity-item"><div class="activity-icon"><i class="bi bi-chat-left-text"></i></div><div class="activity-text"><strong>Leer la justificación</strong><span>Valida necesidad y cantidad solicitada.</span></div></div><div class="activity-item"><div class="activity-icon"><i class="bi bi-arrow-left-right"></i></div><div class="activity-text"><strong>Registrar decisión</strong><span>La transición se refleja en el historial.</span></div></div></div><div class="callout mt-3">Esta aprobación es interna a la demo; no genera una orden de compra real ni notifica a proveedores.</div></div>`,'Guía rápida')}</div></div><div class="section-gap">${panel('Historial de decisiones',`<div class="table-responsive"><table class="table"><thead><tr><th>Solicitud</th><th>Material</th><th>Cantidad</th><th>Solicitante</th><th>Estado</th></tr></thead><tbody>${done.length?done.map(r=>`<tr><td><span class="code">${r.id}</span></td><td class="material-name">${item(r.itemId)?.name||r.itemId}</td><td>${r.qty} ${item(r.itemId)?.unit||''}</td><td>${r.requester}</td><td><span class="badge-soft ${r.status==='Aprobada'?'badge-ok':'badge-low'}">${r.status}</span></td></tr>`).join(''):'<tr><td colspan="5"><div class="empty-state">Sin decisiones todavía.</div></td></tr>'}</tbody></table></div>`,'Solicitudes ya procesadas')}</div>`;
-document.querySelectorAll('[data-approve]').forEach(b=>b.onclick=()=>decide(b.dataset.approve,'Aprobada'));document.querySelectorAll('[data-reject]').forEach(b=>b.onclick=()=>decide(b.dataset.reject,'Rechazada'));}
-function approvalCard(r){let x=item(r.itemId);return `<article class="approval-card"><div class="approval-top"><div><h3>${x?.name||r.itemId}</h3><div class="approval-meta"><span class="code">${r.id}</span> · ${r.date} · Solicitado por ${r.requester}</div></div><span class="badge-soft ${r.priority==='Alta'?'badge-low':'badge-warn'}">Prioridad ${r.priority}</span></div><p class="approval-desc">${r.justification}</p><div class="approval-footer"><span class="badge-soft badge-neutral">Solicita ${r.qty} ${x?.unit||'unidades'}</span><span class="badge-soft ${x&&x.stock<=x.min?'badge-low':'badge-info'}">Stock: ${x?.stock??'—'} · Mínimo: ${x?.min??'—'}</span><span class="subline">Ref.: ${money((x?.price||0)*r.qty)}</span><span class="ms-auto"><button class="outline-btn" data-reject="${r.id}"><i class="bi bi-x-lg"></i>Rechazar</button> <button class="primary-btn" data-approve="${r.id}"><i class="bi bi-check-lg"></i>Aprobar</button></span></div></article>`}
-function decide(id,status){let r=requests.find(x=>x.id===id);if(!r||r.status!=='Pendiente')return;if(!confirm(`¿Confirmas ${status.toLowerCase()} la solicitud ${id}?`))return;r.status=status;notify(`Solicitud ${id}: ${status.toLowerCase()}.`);renderApprovals()}
-function navigate(route){if(!titles[route])route='CU-01';if(location.hash!==`#${route}`)location.hash=route;else render(route);document.querySelector('#sidebar').classList.remove('open')}
-function render(route=(location.hash||'#CU-01').slice(1)){if(!titles[route])route='CU-01';document.querySelectorAll('.side-nav a').forEach(a=>a.classList.toggle('active',a.dataset.route===route));document.querySelector('#crumbTitle').textContent=titles[route];document.querySelector('#pendingCount').textContent=requests.filter(r=>r.status==='Pendiente').length;document.querySelector('#pendingCount').style.display=requests.some(r=>r.status==='Pendiente')?'':'none';if(route==='CU-01')renderInventory();else if(route==='CU-02'||route==='CU-03')renderMovement(route);else if(route==='CU-04')renderRequest();else renderApprovals();}
-document.querySelectorAll('.side-nav a').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();navigate(a.dataset.route)}));window.addEventListener('hashchange',()=>render());document.querySelector('#menuToggle').onclick=()=>document.querySelector('#sidebar').classList.toggle('open');document.querySelector('#resetDemo').onclick=()=>{if(!confirm('¿Restablecer existencias y solicitudes a los datos originales de la demo?'))return;items=structuredClone(initialItems);requests=structuredClone(initialRequests);activities=activities.slice(0,3);navigate('CU-01');notify('Datos de la demo restablecidos.')};render();
+/* NexoStock - Simulador académico SAP MM
+   Secciones: datos auxiliares, renderizado de casos de uso y acciones. */
+(function () {
+  'use strict';
+  const seed = window.NexoData;
+  const app = document.querySelector('#app');
+  const toastEl = document.querySelector('#appToast');
+  const toast = new bootstrap.Toast(toastEl, {delay:3200});
+  const titles = {'CU-01':'Consulta de inventario','CU-02':'Recepción de material','CU-03':'Salida de material','CU-04':'Solicitud de compra','CU-05':'Aprobación de solicitudes'};
+  const initial = {items:structuredClone(seed.items),movements:structuredClone(seed.movements),requests:structuredClone(seed.requests)};
+  let items = structuredClone(initial.items);
+  let movements = structuredClone(initial.movements);
+  let requests = structuredClone(initial.requests);
+
+  // Funciones auxiliares
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function money(value) { return 'S/ ' + Number(value).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function dateText(value) {
+    if (!value) return 'No aplica';
+    const p=value.split('-'); return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:value;
+  }
+  function item(id) { return items.find(function (r) { return r.id===id; }); }
+  function vendor(id) { return seed.suppliers.find(function (r) { return r.id===id; }); }
+  function inventoryValue(r) { return r.stock*r.price; }
+  function stockState(r) { return r.stock<=r.min?'low':r.stock<=r.min*1.25?'warn':'ok'; }
+  function statusBadge(r) {
+    const s=stockState(r);
+    if(s==='low') return '<span class="badge-soft badge-low">Bajo mínimo demo</span>';
+    if(s==='warn') return '<span class="badge-soft badge-warn">Cerca del mínimo</span>';
+    return '<span class="badge-soft badge-ok">Disponible</span>';
+  }
+  function stockBar(r) {
+    const pct=Math.min(100,Math.round(r.stock/r.max*100)),s=stockState(r);
+    return '<div class="d-flex align-items-center gap-2"><div class="progress-thin flex-grow-1"><span class="'+(s==='ok'?'':s)+'" style="width:'+pct+'%"></span></div><small>'+pct+'%</small></div>';
+  }
+  function heading(code,title,description) {
+    return '<div class="page-heading"><div><div class="eyebrow">Gestión de materiales · '+code+'</div><h1>'+title+'</h1><p>'+description+'</p></div><div class="transaction-chip"><i class="bi bi-display"></i><span>Simulación</span><b>· '+code+'</b></div></div>';
+  }
+  function panel(title,body,note) {
+    return '<section class="panel"><div class="panel-header"><div><h2>'+title+'</h2>'+(note?'<p>'+note+'</p>':'')+'</div></div>'+body+'</section>';
+  }
+  function notify(message) {
+    document.querySelector('#toastMessage').textContent=message;
+    toastEl.className='toast align-items-center border-0 is-success';toast.show();
+  }
+  function materialOptions() {
+    return '<option value="">Selecciona material...</option>'+items.map(function(r){return '<option value="'+r.id+'">'+r.id+' · '+r.name+' ('+r.stock.toLocaleString('es-PE')+' '+r.unit+')</option>';}).join('');
+  }
+  function centerOptions(selected) {
+    return seed.centers.map(function(c){return '<option'+(c===selected?' selected':'')+'>'+c+'</option>';}).join('');
+  }
+
+  // CU-01: consulta y exportación del inventario
+  function inventoryRow(r) {
+    const search=[r.id,r.name,r.group,r.center,r.type].join(' ').toLowerCase();
+    return '<tr data-search="'+esc(search)+'" data-group="'+esc(r.group)+'"><td><span class="code">'+r.id+'</span><div class="subline">'+r.type+'</div></td>'+
+      '<td><div class="material-name">'+r.name+'</div><div class="subline">'+r.group+'</div></td><td>'+r.center+'</td>'+
+      '<td><strong>'+r.stock.toLocaleString('es-PE')+'</strong> '+r.unit+'<div class="subline">Mín. demo: '+r.min.toLocaleString('es-PE')+'</div></td>'+
+      '<td>'+stockBar(r)+'</td><td>'+statusBadge(r)+'</td><td><span class="code">'+r.lot+'</span><div class="subline">Vence demo: '+dateText(r.expiry)+'</div></td><td>'+money(inventoryValue(r))+'</td></tr>';
+  }
+  function movementRow(m) {
+    const r=item(m.item),inbound=m.type.indexOf('101')===0;
+    return '<tr><td><span class="code">'+m.id+'</span></td><td><span class="code">'+m.item+'</span><div class="subline">'+(r?r.name:'')+'</div></td>'+
+      '<td><span class="badge-soft '+(inbound?'badge-ok':'badge-info')+'">'+m.type+'</span></td><td>'+(inbound?'+':'−')+m.qty.toLocaleString('es-PE')+' '+(r?r.unit:'')+
+      '</td><td>'+m.center+'</td><td><span class="code">'+m.ref+'</span></td><td>'+dateText(m.date)+'</td></tr>';
+  }
+  function renderInventory() {
+    const low=items.filter(function(r){return r.stock<=r.min;}).length;
+    const units=items.reduce(function(sum,r){return sum+r.stock;},0);
+    const total=items.reduce(function(sum,r){return sum+inventoryValue(r);},0);
+    const alertRows=items.filter(function(r){return r.stock<=r.min*1.25;});
+    const groups=Array.from(new Set(items.map(function(r){return r.group;})));
+    app.innerHTML=heading('CU-01','Consulta de inventario','Consulta materiales, centros, niveles de stock y movimientos del modelo del grupo.')+
+      '<div class="stat-grid"><div class="stat-card"><div class="stat-top">Materiales del modelo<span class="stat-icon"><i class="bi bi-boxes"></i></span></div><div class="stat-value">'+items.length+'</div><div class="stat-foot">Maestro académico</div></div>'+
+      '<div class="stat-card"><div class="stat-top">Unidades registradas<span class="stat-icon"><i class="bi bi-stack"></i></span></div><div class="stat-value">'+units.toLocaleString('es-PE')+'</div><div class="stat-foot">UMs distintas · indicador visual</div></div>'+
+      '<div class="stat-card"><div class="stat-top">Alertas de reposición<span class="stat-icon"><i class="bi bi-exclamation-triangle"></i></span></div><div class="stat-value">'+low+'</div><div class="stat-foot">Según mínimo de demostración</div></div>'+
+      '<div class="stat-card"><div class="stat-top">Stock valorizado<span class="stat-icon"><i class="bi bi-currency-exchange"></i></span></div><div class="stat-value" style="font-size:19px">'+money(total)+'</div><div class="stat-foot">Modelo PA1 · valores del grupo</div></div></div>'+
+      '<div class="callout mb-3"><strong>Datos:</strong> materiales, proveedores, órdenes, movimientos y precios provienen del modelo académico PA1. Mínimos, máximos, lotes y vencimientos son ficticios para esta demo.</div>'+
+      '<div class="dashboard-grid"><div>'+panel('Maestro de materiales','<div class="panel-body"><div class="table-tools"><div class="search-box"><i class="bi bi-search"></i><input class="form-control" id="searchInput" placeholder="Buscar código, material o centro..."></div><select class="form-select filter-select" id="groupFilter"><option value="">Todos los grupos</option>'+groups.map(function(g){return '<option>'+g+'</option>';}).join('')+'</select><button class="outline-btn" id="exportBtn"><i class="bi bi-download"></i> CSV</button></div><div class="table-responsive"><table class="table"><thead><tr><th>Material</th><th>Descripción · grupo</th><th>Centro</th><th>Stock · mínimo</th><th>Nivel</th><th>Estado</th><th>Lote · vence (demo)</th><th>Valor stock</th></tr></thead><tbody id="inventoryBody">'+items.map(inventoryRow).join('')+'</tbody></table></div><div class="empty-state" id="emptyState" style="display:none">No se encontraron materiales.</div></div>','Datos del maestro del caso.')+'</div>'+
+      '<div>'+panel('Revisión del almacén','<div class="panel-body">'+(alertRows.length?'<div class="alert-row"><i class="bi bi-exclamation-triangle-fill"></i><span><strong>'+alertRows.length+' material(es) requieren atención</strong><br>Los umbrales se configuraron solo para la demo.</span></div>':'<div class="callout success">Sin alertas de reposición.</div>')+
+      '<div class="activity-list">'+alertRows.map(function(r){return '<div class="activity-item"><div class="activity-icon"><i class="bi bi-box"></i></div><div class="activity-text"><strong>'+r.name+'</strong><span>Stock '+r.stock.toLocaleString('es-PE')+' '+r.unit+' · mínimo demo '+r.min.toLocaleString('es-PE')+'</span></div><span class="badge-soft badge-low">Revisar</span></div>';}).join('')+'</div><div class="callout warning mt-3"><strong>FEFO:</strong> si hay vencimientos, prioriza la salida del lote que vence primero. Fechas ilustrativas.</div></div>','')+'</div></div>'+
+      panel('Movimientos de materiales del modelo PA1','<div class="table-responsive"><table class="table"><thead><tr><th>Documento</th><th>Material</th><th>Tipo</th><th>Cantidad</th><th>Centro · almacén</th><th>Referencia</th><th>Fecha</th></tr></thead><tbody>'+movements.slice().reverse().map(movementRow).join('')+'</tbody></table></div>','Documentos de ejemplo MB-900001 a MB-900005.')+
+      '<div class="demo-note">La suma combina KG, TON, UN y CAJ; se muestra como indicador visual, no como magnitud comparable.</div>';
+    document.querySelector('#searchInput').oninput=filterInventory;
+    document.querySelector('#groupFilter').onchange=filterInventory;
+    document.querySelector('#exportBtn').onclick=exportCsv;
+  }
+  function filterInventory() {
+    const q=document.querySelector('#searchInput').value.toLowerCase(),g=document.querySelector('#groupFilter').value;
+    let count=0;
+    document.querySelectorAll('#inventoryBody tr').forEach(function(row){
+      const show=row.dataset.search.indexOf(q)>=0&&(!g||row.dataset.group===g);
+      row.style.display=show?'':'none';if(show)count++;
+    });
+    document.querySelector('#emptyState').style.display=count?'none':'block';
+  }
+  function exportCsv() {
+    const header='Código,Material,Grupo,Tipo,Centro,Stock,Unidad,Mínimo demo,Precio estándar,Valor stock,Lote demo,Vencimiento demo';
+    const rows=items.map(function(r){return [r.id,r.name,r.group,r.type,r.center,r.stock,r.unit,r.min,r.price,inventoryValue(r),r.lot,r.expiry].map(function(v){return '"'+String(v).replaceAll('"','""')+'"';}).join(',');});
+    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff'+[header].concat(rows).join('\n')],{type:'text/csv;charset=utf-8'}));
+    link.download='nexostock-alicorp-demo.csv';link.click();URL.revokeObjectURL(link.href);notify('Se descargó el CSV de demostración.');
+  }
+
+  // CU-02 y CU-03: entradas y salidas
+  function renderMovement(route) {
+    const receipt=route==='CU-02';
+    const orders=seed.orders.map(function(o){return '<option value="'+o.id+'">'+o.id+' · '+o.item+' · '+o.qty.toLocaleString('es-PE')+'</option>';}).join('');
+    const suppliers=seed.suppliers.map(function(v){return '<option value="'+v.id+'">'+v.id+' · '+v.name+'</option>';}).join('');
+    const typeField=receipt?'<select class="form-select" id="moveType"><option>101 · Entrada por OC</option></select>':'<select class="form-select" id="moveType"><option>261 · Consumo en producción</option><option>601 · Salida por venta</option></select>';
+    const extraFields=receipt?'<div><label class="form-label" for="moveRef">Orden de compra</label><select class="form-select" id="moveRef"><option value="">Selecciona referencia...</option>'+orders+'</select></div><div><label class="form-label" for="moveSupplier">Proveedor</label><select class="form-select" id="moveSupplier"><option value="">Selecciona proveedor...</option>'+suppliers+'</select></div><div><label class="form-label" for="moveLot">Lote demo</label><input class="form-control" id="moveLot" placeholder="LOTE-DEMO-001"></div><div><label class="form-label" for="moveExpiry">Vencimiento demo</label><input class="form-control" id="moveExpiry" type="date"></div>':
+      '<div><label class="form-label" for="moveRef">Documento de referencia</label><input class="form-control" id="moveRef" placeholder="Orden de producción o venta"></div><div><label class="form-label" for="moveArea">Área responsable</label><input class="form-control" id="moveArea" placeholder="Ej. producción"></div>';
+    app.innerHTML=heading(route,receipt?'Recepción de material':'Salida de material',receipt?'Registra una entrada con referencia a una orden del modelo.':'Registra un consumo o salida por venta y valida el stock.')+
+      '<div class="form-layout"><div>'+panel(receipt?'Registrar entrada · movimiento 101':'Registrar salida · movimiento 261 o 601','<div class="panel-body"><form id="movementForm" novalidate><div class="form-grid">'+
+      '<div class="full"><label class="form-label" for="moveItem">Material *</label><select class="form-select" id="moveItem">'+materialOptions()+'</select><div class="inline-error">Selecciona material.</div></div>'+
+      '<div><label class="form-label" for="moveQty">Cantidad *</label><input class="form-control" id="moveQty" type="number" min="1" step="1" placeholder="Cantidad entera"><div class="inline-error">Ingresa un entero mayor que cero.</div></div>'+
+      '<div><label class="form-label" for="moveType">Tipo de movimiento</label>'+typeField+'</div>'+extraFields+
+      '<div><label class="form-label" for="moveCenter">Centro / almacén</label><select class="form-select" id="moveCenter">'+centerOptions(receipt?seed.centers[0]:seed.centers[3])+'</select></div>'+
+      '<div><label class="form-label" for="moveDate">Fecha</label><input class="form-control" id="moveDate" type="date" value="2026-12-11"></div>'+
+      '<div class="full"><label class="form-label" for="moveNote">Observación</label><textarea class="form-control" id="moveNote" rows="2" placeholder="Comentario opcional"></textarea></div></div>'+
+      '<div id="movementError" class="callout warning mt-3" style="display:none"></div><div class="d-flex justify-content-end gap-2 mt-3"><button type="button" class="outline-btn" id="cancelMovement">Cancelar</button><button type="submit" class="primary-btn"><i class="bi bi-check2-circle"></i>Contabilizar en demo</button></div></form><div class="demo-note">Actualiza solo el navegador; no crea un documento SAP.</div></div>','Formulario académico inspirado en SAP MM.')+'</div>'+
+      '<div>'+panel('Vista previa del material','<div class="panel-body" id="movementPreview"><div class="empty-state"><i class="bi bi-box"></i>Selecciona material.</div></div>','Revisa stock y centro antes de confirmar.')+
+      panel('Referencia del modelo','<div class="panel-body"><div class="callout">'+(receipt?'101 · Entrada por orden de compra':'261 · Consumo en producción / 601 · Salida por venta')+'</div><div class="activity-item mt-2"><div class="activity-icon"><i class="bi bi-database"></i></div><div class="activity-text"><strong>Documentos del informe</strong><span>MB-900001 a MB-900005 · modelo PA1</span></div></div></div>','')+'</div></div>';
+    document.querySelector('#moveItem').onchange=updateMovePreview;
+    document.querySelector('#cancelMovement').onclick=function(){navigate('CU-01');};
+    if(receipt)document.querySelector('#moveRef').onchange=function(event){
+      const order=seed.orders.find(function(o){return o.id===event.target.value;});if(!order)return;
+      document.querySelector('#moveItem').value=order.item;document.querySelector('#moveSupplier').value=order.supplier;
+      document.querySelector('#moveCenter').value=order.center;updateMovePreview();
+    };
+    document.querySelector('#movementForm').onsubmit=function(event){submitMovement(event,receipt);};
+  }
+  function updateMovePreview() {
+    const r=item(document.querySelector('#moveItem').value),box=document.querySelector('#movementPreview');
+    if(!r){box.innerHTML='<div class="empty-state"><i class="bi bi-box"></i>Selecciona material.</div>';return;}
+    box.innerHTML='<div class="material-name">'+r.name+'</div><div class="subline">'+r.id+' · '+r.type+'</div><div class="item-summary"><div><span>Centro</span><strong>'+r.center+'</strong></div><div><span>Stock actual</span><strong>'+r.stock.toLocaleString('es-PE')+' '+r.unit+'</strong></div><div><span>Mínimo demo</span><strong>'+r.min.toLocaleString('es-PE')+' '+r.unit+'</strong></div><div><span>Lote demo</span><strong>'+r.lot+'</strong></div></div><div class="mt-3">'+stockBar(r)+'</div>';
+  }
+  function validField(el,ok) { el.parentElement.classList.toggle('has-error',!ok);return ok; }
+  function submitMovement(event,receipt) {
+    event.preventDefault();
+    const select=document.querySelector('#moveItem'),qtyInput=document.querySelector('#moveQty'),r=item(select.value),qty=Number(qtyInput.value);
+    const valid=validField(select,!!r)&validField(qtyInput,Number.isInteger(qty)&&qty>0);if(!valid)return;
+    const error=document.querySelector('#movementError');error.style.display='none';
+    if(!receipt&&qty>r.stock){error.style.display='block';error.innerHTML='<strong>Stock insuficiente.</strong> Disponible: '+r.stock.toLocaleString('es-PE')+' '+r.unit+'.';validField(qtyInput,false);return;}
+    if(!receipt&&qty>r.stock-r.min&&!window.confirm('La salida dejará el material bajo el mínimo de demostración. ¿Continuar?'))return;
+    const refInput=document.querySelector('#moveRef'),order=receipt&&seed.orders.find(function(o){return o.id===refInput.value;});
+    const type=document.querySelector('#moveType').value;
+    if(receipt)r.stock+=qty;else r.stock-=qty;
+    if(receipt){const lot=document.querySelector('#moveLot').value.trim(),expiry=document.querySelector('#moveExpiry').value;if(lot)r.lot=lot;if(expiry)r.expiry=expiry;}
+    const serial=movements.filter(function(m){return m.id.indexOf('MB-DEMO-')===0;}).length+1;
+    movements.push({id:'MB-DEMO-'+String(serial).padStart(3,'0'),item:r.id,type:type,qty:qty,center:document.querySelector('#moveCenter').value,ref:(order&&order.id)||refInput.value||'MOV-DEMO',date:document.querySelector('#moveDate').value});
+    notify((receipt?'Entrada':'Salida')+' registrada en la demo. Nuevo stock: '+r.stock.toLocaleString('es-PE')+' '+r.unit+'.');navigate('CU-01');
+  }
+
+  // CU-04: solicitud de compra
+  function requestTable() {
+    const rows=requests.map(function(q){
+      const r=item(q.item),v=vendor(q.supplier),badge=q.status==='Pendiente'?'badge-warn':q.status==='Aprobada'?'badge-ok':'badge-low';
+      return '<tr><td><span class="code">'+q.id+'</span></td><td><div class="material-name">'+(r?r.name:q.item)+'</div><div class="subline">'+q.qty+' '+(r?r.unit:'')+'</div></td><td>'+(v?v.name:'Por definir')+'</td><td>'+q.requester+'</td><td>'+dateText(q.date)+'</td><td><span class="badge-soft '+badge+'">'+q.status+'</span></td></tr>';
+    }).join('');
+    return panel('Solicitudes de ejemplo y de esta sesión','<div class="table-responsive"><table class="table"><thead><tr><th>Solicitud</th><th>Material · cantidad</th><th>Proveedor ref.</th><th>Solicitante</th><th>Fecha</th><th>Estado</th></tr></thead><tbody>'+rows+'</tbody></table></div>','SOL-DEMO son registros ficticios.');
+  }
+  function renderRequest() {
+    const vendors=seed.suppliers.map(function(v){return '<option value="'+v.id+'">'+v.id+' · '+v.name+'</option>';}).join('');
+    app.innerHTML=heading('CU-04','Solicitud de compra','Registra una necesidad de abastecimiento para revisión del responsable.')+
+      '<div class="form-layout"><div>'+panel('Crear solicitud de compra','<div class="panel-body"><form id="requestForm" novalidate><div class="form-grid">'+
+      '<div class="full"><label class="form-label" for="reqItem">Material *</label><select class="form-select" id="reqItem">'+materialOptions()+'</select><div class="inline-error">Selecciona material.</div></div>'+
+      '<div><label class="form-label" for="reqQty">Cantidad requerida *</label><input class="form-control" id="reqQty" type="number" min="1" step="1" placeholder="Cantidad entera"><div class="inline-error">Ingresa un entero mayor que cero.</div></div>'+
+      '<div><label class="form-label" for="reqPriority">Prioridad</label><select class="form-select" id="reqPriority"><option>Media</option><option>Alta</option><option>Baja</option></select></div>'+
+      '<div class="full"><label class="form-label" for="reqSupplier">Proveedor referencial</label><select class="form-select" id="reqSupplier"><option value="">Por definir</option>'+vendors+'</select><div class="form-hint">No se genera ni envía una orden de compra.</div></div>'+
+      '<div class="full"><label class="form-label" for="reqReason">Justificación *</label><textarea class="form-control" id="reqReason" rows="3" placeholder="Explica brevemente la necesidad"></textarea><div class="inline-error">Escribe al menos 8 caracteres.</div></div></div>'+
+      '<div class="callout mt-3">Al enviar, el estado pasa a <strong>Pendiente</strong> en la bandeja de la demo.</div><div class="d-flex justify-content-end gap-2 mt-3"><button type="button" class="outline-btn" id="cancelRequest">Cancelar</button><button type="submit" class="primary-btn"><i class="bi bi-send"></i>Enviar solicitud demo</button></div></form></div>','Solicitud local, no transmitida a SAP.')+'</div>'+
+      '<div>'+panel('Resumen de solicitud','<div class="panel-body" id="requestPreview"><div class="empty-state"><i class="bi bi-file-earmark-text"></i>Selecciona material y cantidad.</div></div>','Validación previa.')+
+      panel('Flujo de compra','<div class="panel-body"><div class="activity-list"><div class="activity-item"><div class="activity-icon">1</div><div class="activity-text"><strong>Solicitud enviada</strong><span>Estado pendiente</span></div></div><div class="activity-item"><div class="activity-icon">2</div><div class="activity-text"><strong>Revisión responsable</strong><span>Aprobar o rechazar en CU-05</span></div></div><div class="activity-item"><div class="activity-icon">3</div><div class="activity-text"><strong>Orden de compra</strong><span>Fuera de esta simulación</span></div></div></div></div>','')+'</div></div><div class="section-gap">'+requestTable()+'</div>';
+    document.querySelector('#reqItem').onchange=updateRequestPreview;document.querySelector('#reqQty').oninput=updateRequestPreview;document.querySelector('#reqSupplier').onchange=updateRequestPreview;
+    document.querySelector('#cancelRequest').onclick=function(){navigate('CU-01');};document.querySelector('#requestForm').onsubmit=submitRequest;
+  }
+  function updateRequestPreview() {
+    const r=item(document.querySelector('#reqItem').value),qty=Number(document.querySelector('#reqQty').value),v=vendor(document.querySelector('#reqSupplier').value),box=document.querySelector('#requestPreview');
+    if(!r){box.innerHTML='<div class="empty-state"><i class="bi bi-file-earmark-text"></i>Selecciona material y cantidad.</div>';return;}
+    box.innerHTML='<div class="material-name">'+r.name+'</div><div class="subline">'+r.id+' · '+r.type+'</div><div class="item-summary"><div><span>Stock actual</span><strong>'+r.stock.toLocaleString('es-PE')+' '+r.unit+'</strong></div><div><span>Costo referencial</span><strong>'+(qty>0?money(qty*r.price):money(r.price)+' / unidad')+'</strong></div><div><span>Centro</span><strong>'+r.center+'</strong></div><div><span>Proveedor</span><strong>'+(v?v.id:'Por definir')+'</strong></div></div>'+(r.stock<=r.min?'<div class="callout warning mt-3">Stock bajo el mínimo de demostración.</div>':'');
+  }
+  function submitRequest(event) {
+    event.preventDefault();
+    const select=document.querySelector('#reqItem'),qtyInput=document.querySelector('#reqQty'),reasonInput=document.querySelector('#reqReason');
+    const r=item(select.value),qty=Number(qtyInput.value),reason=reasonInput.value.trim();
+    const valid=validField(select,!!r)&validField(qtyInput,Number.isInteger(qty)&&qty>0)&validField(reasonInput,reason.length>=8);if(!valid)return;
+    const serial=requests.filter(function(q){return q.id.indexOf('SOL-DEMO-')===0;}).length+1;
+    requests.unshift({id:'SOL-DEMO-'+String(serial).padStart(3,'0'),item:r.id,qty:qty,priority:document.querySelector('#reqPriority').value,reason:reason,requester:'María Cárdenas',date:'2026-12-11',status:'Pendiente',supplier:document.querySelector('#reqSupplier').value});
+    notify('Solicitud creada y pendiente de aprobación.');navigate('CU-05');
+  }
+
+  // CU-05: revisión y decisión
+  function approvalCard(q) {
+    const r=item(q.item),v=vendor(q.supplier);
+    return '<article class="approval-card"><div class="approval-top"><div><h3>'+(r?r.name:q.item)+'</h3><div class="approval-meta"><span class="code">'+q.id+'</span> · '+dateText(q.date)+' · '+q.requester+'</div></div><span class="badge-soft '+(q.priority==='Alta'?'badge-low':'badge-warn')+'">Prioridad '+q.priority+'</span></div>'+
+      '<p class="approval-desc">'+esc(q.reason)+'</p><div class="approval-footer"><span class="badge-soft badge-neutral">Solicita '+q.qty+' '+(r?r.unit:'')+'</span><span class="badge-soft '+(r&&r.stock<=r.min?'badge-low':'badge-info')+'">Stock '+(r?r.stock.toLocaleString('es-PE'):'—')+' · Mín. demo '+(r?r.min.toLocaleString('es-PE'):'—')+'</span><span class="subline">'+(v?v.name:'Proveedor por definir')+' · '+(r?money(r.price*q.qty):'')+'</span><span class="ms-auto"><button class="outline-btn" data-id="'+q.id+'" data-status="Rechazada"><i class="bi bi-x-lg"></i>Rechazar</button> <button class="primary-btn" data-id="'+q.id+'" data-status="Aprobada"><i class="bi bi-check-lg"></i>Aprobar</button></span></div></article>';
+  }
+  function renderApprovals() {
+    const pending=requests.filter(function(q){return q.status==='Pendiente';}),done=requests.filter(function(q){return q.status!=='Pendiente';});
+    const total=pending.reduce(function(sum,q){const r=item(q.item);return sum+(r?r.price*q.qty:0);},0);
+    const history=done.map(function(q){const r=item(q.item);return '<tr><td><span class="code">'+q.id+'</span></td><td>'+(r?r.name:q.item)+'</td><td>'+q.qty+' '+(r?r.unit:'')+'</td><td>'+q.requester+'</td><td><span class="badge-soft '+(q.status==='Aprobada'?'badge-ok':'badge-low')+'">'+q.status+'</span></td></tr>';}).join('');
+    app.innerHTML=heading('CU-05','Aprobación de solicitudes','Revisa la necesidad y registra una decisión de demostración.')+
+      '<div class="stat-grid"><div class="stat-card"><div class="stat-top">Pendientes<span class="stat-icon"><i class="bi bi-hourglass-split"></i></span></div><div class="stat-value">'+pending.length+'</div><div class="stat-foot">Esperan decisión demo</div></div>'+
+      '<div class="stat-card"><div class="stat-top">Aprobadas<span class="stat-icon"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">'+requests.filter(function(q){return q.status==='Aprobada';}).length+'</div><div class="stat-foot">Solicitudes de ejemplo</div></div>'+
+      '<div class="stat-card"><div class="stat-top">Rechazadas<span class="stat-icon"><i class="bi bi-x-circle"></i></span></div><div class="stat-value">'+requests.filter(function(q){return q.status==='Rechazada';}).length+'</div><div class="stat-foot">Solicitudes de ejemplo</div></div>'+
+      '<div class="stat-card"><div class="stat-top">Importe solicitado<span class="stat-icon"><i class="bi bi-cash-stack"></i></span></div><div class="stat-value" style="font-size:18px">'+money(total)+'</div><div class="stat-foot">Estimación referencial</div></div></div>'+
+      '<div class="dashboard-grid"><div>'+panel('Bandeja de solicitudes pendientes',pending.length?pending.map(approvalCard).join(''):'<div class="empty-state"><i class="bi bi-check2-circle"></i>No hay solicitudes pendientes.</div>','Decisiones locales para mostrar cambio de estado.')+'</div><div>'+
+      panel('Criterios de revisión','<div class="panel-body"><div class="activity-list"><div class="activity-item"><div class="activity-icon"><i class="bi bi-box"></i></div><div class="activity-text"><strong>Revisar stock</strong><span>Comparar con el mínimo demo</span></div></div><div class="activity-item"><div class="activity-icon"><i class="bi bi-card-text"></i></div><div class="activity-text"><strong>Leer justificación</strong><span>Evaluar necesidad y cantidad</span></div></div><div class="activity-item"><div class="activity-icon"><i class="bi bi-check2-square"></i></div><div class="activity-text"><strong>Registrar decisión</strong><span>Aprobación o rechazo</span></div></div></div><div class="callout warning mt-3">La aprobación no crea una orden real ni se transmite a SAP.</div></div>','')+'</div></div>'+
+      panel('Historial de decisiones','<div class="table-responsive"><table class="table"><thead><tr><th>Solicitud</th><th>Material</th><th>Cantidad</th><th>Solicitante</th><th>Estado</th></tr></thead><tbody>'+(history||'<tr><td colspan="5"><div class="empty-state">Aún no hay decisiones registradas.</div></td></tr>')+'</tbody></table></div>','Los cambios duran lo que dura la sesión.');
+    document.querySelectorAll('[data-status]').forEach(function(button){button.onclick=function(){decide(button.dataset.id,button.dataset.status);};});
+  }
+  function decide(id,status) {
+    const q=requests.find(function(r){return r.id===id;});if(!q||q.status!=='Pendiente')return;
+    if(!window.confirm('¿Registrar '+status.toLowerCase()+' para '+id+' en esta simulación?'))return;
+    q.status=status;notify(id+' figura como '+status.toLowerCase()+'.');renderApprovals();updatePendingCount();
+  }
+
+  // Navegación y reinicio
+  function updatePendingCount() {
+    const count=requests.filter(function(q){return q.status==='Pendiente';}).length;
+    const badge=document.querySelector('#pendingCount');badge.textContent=count;badge.style.display=count?'':'none';
+  }
+  function navigate(route) {
+    if(!titles[route])route='CU-01';
+    if(location.hash!=='#'+route)location.hash=route;else render(route);
+    document.querySelector('#sidebar').classList.remove('open');
+  }
+  function render(route) {
+    const wanted=route||(location.hash||'#CU-01').slice(1),safe=titles[wanted]?wanted:'CU-01';
+    document.querySelectorAll('.side-nav a').forEach(function(link){link.classList.toggle('active',link.dataset.route===safe);});
+    document.querySelector('#crumbTitle').textContent=titles[safe];updatePendingCount();
+    if(safe==='CU-01')renderInventory();
+    else if(safe==='CU-02'||safe==='CU-03')renderMovement(safe);
+    else if(safe==='CU-04')renderRequest();
+    else renderApprovals();
+  }
+  document.querySelectorAll('.side-nav a').forEach(function(link){link.addEventListener('click',function(event){event.preventDefault();navigate(link.dataset.route);});});
+  document.querySelector('.brand').addEventListener('click',function(event){event.preventDefault();navigate('CU-01');});
+  window.addEventListener('hashchange',function(){render();});
+  document.querySelector('#menuToggle').onclick=function(){document.querySelector('#sidebar').classList.toggle('open');};
+  document.querySelector('#resetDemo').onclick=function(){
+    if(!window.confirm('¿Restablecer los datos originales de la demostración?'))return;
+    items=structuredClone(initial.items);movements=structuredClone(initial.movements);requests=structuredClone(initial.requests);
+    navigate('CU-01');notify('Datos de demostración restablecidos.');
+  };
+  render();
+}());
